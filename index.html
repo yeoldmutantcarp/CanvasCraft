@@ -126,11 +126,32 @@ function renderGalleryCards(rows){
  })
 }
 function filterGallery(){const q=($('gallerySearch')?.value||'').trim().toLowerCase();const rows=q?galleryRows.filter(a=>(a.title+' '+a.author_name).toLowerCase().includes(q)):galleryRows;renderGalleryCards(rows);if($('galleryCount'))$('galleryCount').textContent=rows.length+' artwork'+(rows.length===1?'':'s')}
+async function migrateLocalGallery(){
+ if(!authUser||localStorage.getItem('cc-gallery-migrated-v1')==='1')return;
+ let legacy=[];try{legacy=JSON.parse(localStorage.getItem('cc-gallery')||'[]')}catch(_){legacy=[]}
+ if(!Array.isArray(legacy)||!legacy.length){localStorage.setItem('cc-gallery-migrated-v1','1');return}
+ const remaining=[];let moved=0,hadError=false;
+ const author=String(authUser.user_metadata?.username||authUser.user_metadata?.name||'CanvasCraft Artist').trim().slice(0,32)||'CanvasCraft Artist';
+ for(let i=0;i<legacy.length;i++){
+  const art=legacy[i],image=art?.image;
+  if(typeof image!=='string'||!image.startsWith('data:image/')){remaining.push(art);continue}
+  const bytes=Math.floor((image.length-image.indexOf(',')-1)*.75);
+  if(bytes>4800000){remaining.push(art);continue}
+  const created=Number(art.created);
+  const row={user_id:authUser.id,title:String(art.title||'Untitled artwork').slice(0,80),author_name:author,image_data:image,created_at:Number.isFinite(created)&&created>0?new Date(created).toISOString():new Date().toISOString()};
+  const {error}=await supabaseClient.from('artworks').insert(row);
+  if(error){remaining.push(art,...legacy.slice(i+1));hadError=true;console.warn('CanvasCraft legacy gallery transfer stopped:',error.message);break}
+  moved++
+ }
+ if(remaining.length)localStorage.setItem('cc-gallery',JSON.stringify(remaining));else localStorage.removeItem('cc-gallery');
+ if(!hadError)localStorage.setItem('cc-gallery-migrated-v1','1');
+ if(moved)setStatus(moved+' older artwork'+(moved===1?'':'s')+' transferred to the public gallery');
+}
 async function showGallery(){
  $('modalRoot').innerHTML='<section class="gallery-screen" role="dialog" aria-modal="true" aria-label="Community gallery"><header class="gallery-header"><div class="gallery-brand"><div class="gallery-mark">C</div><div><strong>CanvasCraft</strong><span>COMMUNITY GALLERY</span></div></div><div class="gallery-header-center"><div class="gallery-eyebrow">DISCOVER & SHARE</div><h1>Community Gallery</h1></div><div class="gallery-header-actions"><button id="galleryRefresh" title="Refresh gallery">↻ Refresh</button><button id="closeGallery" class="gallery-exit">× <span>Back to studio</span></button></div></header><div class="gallery-toolbar"><div><b id="galleryCount">Loading artworks…</b><span> · Published by the CanvasCraft community</span></div><input id="gallerySearch" type="search" placeholder="Search artwork or artist…" aria-label="Search gallery"></div><main class="gallery-content"><div id="galleryItems" class="gallery-grid"><div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading the community gallery…</p></div></div></main><footer class="gallery-footer"><span>CANVASCRAFT COMMUNITY</span><span>Public artwork · Shared with everyone</span></footer></section>';
  $('closeGallery').onclick=closeGallery;$('galleryRefresh').onclick=loadGallery;$('gallerySearch').oninput=filterGallery;
  window._canvasCraftGalleryKey=e=>{if(e.key==='Escape')closeGallery()};document.addEventListener('keydown',window._canvasCraftGalleryKey);
- await loadGallery()
+ await migrateLocalGallery();await loadGallery()
 }
 async function loadGallery(){
  const grid=$('galleryItems');if(!grid)return;grid.innerHTML='<div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading the community gallery…</p></div>';$('galleryCount').textContent='Loading artworks…';
