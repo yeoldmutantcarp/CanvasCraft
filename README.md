@@ -19,12 +19,12 @@ The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the reposit
 - Import PNG, JPEG/JPG and WebP images as a new layer.
 - Export a flattened PNG or download an editable `.canvascraft` project.
 - Open a saved `.canvascraft` project.
-- Public community gallery with search, author profile pictures, watermarked downloads and owner delete controls.
+- Public community gallery with search, compact 480-pixel previews, lazy loading of full artwork only when downloaded, author profile pictures, watermarked downloads and owner delete controls.
 - Responsive layout, including an options drawer on narrow screens.
 
 ## Accounts and community gallery
 
-The deployed app uses Supabase Auth and the CanvasCraft Supabase project. Users sign up with an email, password, username and required profile picture. Email confirmation may be required before the first sign-in. Published artwork is visible in the public gallery as soon as the publish request succeeds. Every gallery download adds the artist's saved profile picture and username as a watermark; the original published artwork is not modified by the download process.
+The deployed app uses Supabase Auth and the CanvasCraft Supabase project. Users sign up with an email, password, username and required profile picture. Email confirmation may be required before the first sign-in. Published artwork is visible in the public gallery as soon as the publish request succeeds. Each post stores a small compressed gallery thumbnail so gallery browsing does not need to fetch the full-resolution artwork; the original is fetched only when a visitor downloads it. Older posts receive thumbnails when their owner next opens the gallery. Every gallery download adds the artist's saved profile picture and username as a watermark; the original published artwork is not modified by the download process.
 
 The browser contains only the Supabase project URL and a publishable key. **Never put a Supabase service-role key or secret key in this repository.**
 
