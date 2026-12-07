@@ -355,7 +355,7 @@ async function fillMissingGalleryThumbnails(rows,requestId){
    if(requestId!==galleryRequestId)return;
    const row=galleryRows.find(art=>art.id===original.id);if(row)row.thumbnail_data=thumbnail;
    const preview=$('galleryItems')?.querySelector('img[data-artwork-id="'+original.id+'"]');if(preview)preview.src=thumbnail;
-   if(authUser&&original.user_id===authUser.id){const {error:saveError}=await supabaseClient.from('artworks').update({thumbnail_data:thumbnail}).eq('id',original.id).eq('user_id',authUser.id);if(saveError)console.warn('Could not save the gallery thumbnail:',saveError.message)}
+   if(authUser&&original.user_id===authUser.id&&profileData?.avatar_url){const {error:saveError}=await supabaseClient.from('artworks').update({thumbnail_data:thumbnail,author_avatar_url:profileData.avatar_url}).eq('id',original.id).eq('user_id',authUser.id);if(saveError)console.warn('Could not save the gallery thumbnail:',saveError.message)}
   }catch(thumbnailError){console.warn('Could not prepare a gallery thumbnail for artwork '+original.id+':',thumbnailError)}
  }))
 }
