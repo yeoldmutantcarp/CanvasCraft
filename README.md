@@ -20,6 +20,7 @@ The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the reposit
 - Export a flattened PNG or download an editable `.canvascraft` project.
 - Open a saved `.canvascraft` project.
 - Public community gallery with search, compact 480-pixel previews, lazy loading of full artwork only when downloaded, author profile pictures, watermarked downloads and owner delete controls.
+- Professional illustration controls: pressure-sensitive stylus size and opacity, editable brush presets, horizontal/vertical/four-way/radial brush symmetry, 1/2/3-point perspective and composition guides, an isometric grid and a movable reference-image board that stays outside exports.
 - Responsive layout, including an options drawer on narrow screens.
 
 ## Accounts and community gallery
