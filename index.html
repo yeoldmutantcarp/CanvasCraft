@@ -297,11 +297,17 @@ function resizeCanvas(){
 function modal(html){$('modalRoot').innerHTML='<div class="modal"><div class="dialog">'+html+'</div></div>';const m=$('modalRoot').querySelector('.modal');m.onclick=e=>{if(e.target===m)m.remove()}}
 let galleryRows=[],galleryOffset=0,galleryPageSize=12,galleryRequestId=0,galleryLoading=false,gallerySearchTimer=null;
 function loadCanvasImage(src){return new Promise((resolve,reject)=>{const img=new Image();if(/^https?:/i.test(src))img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Could not load the artwork or profile picture for the download.'));img.src=src})}
+function createGalleryThumbnailFromCanvas(source){
+ const sw=source.width||source.naturalWidth,sh=source.height||source.naturalHeight;if(!sw||!sh)throw new Error('This artwork has no image dimensions.');
+ const scale=Math.min(1,480/sw,360/sh),w=Math.max(1,Math.round(sw*scale)),h=Math.max(1,Math.round(sh*scale)),canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#f1f1f4';ctx.fillRect(0,0,w,h);ctx.drawImage(source,0,0,w,h);return canvas.toDataURL('image/jpeg',.66)
+}
 async function downloadWatermarkedArtwork(art,button){
  if(!art.author_avatar_url){alert('This artwork has no saved artist profile picture, so a full watermark cannot be created.');return}
  const old=button.textContent;button.disabled=true;button.textContent='Preparing…';
  try{
-  const [artwork,avatar]=await Promise.all([loadCanvasImage(art.image_data),loadCanvasImage(art.author_avatar_url)]);
+  const {data:imageRow,error:imageError}=await supabaseClient.from('artworks').select('image_data').eq('id',art.id).single();if(imageError)throw imageError;
+  const [artwork,avatar]=await Promise.all([loadCanvasImage(imageRow.image_data),loadCanvasImage(art.author_avatar_url)]);
   const canvas=document.createElement('canvas');canvas.width=artwork.naturalWidth;canvas.height=artwork.naturalHeight;
   const ctx=canvas.getContext('2d');ctx.drawImage(artwork,0,0);
   const w=canvas.width,h=canvas.height,pad=Math.max(16,Math.round(w*.025)),barH=Math.max(64,Math.min(116,Math.round(h*.145))),barY=h-barH-pad;
@@ -325,7 +331,7 @@ function renderGalleryCards(rows){
  if(!rows.length){grid.innerHTML='<div class="gallery-empty"><div class="gallery-empty-icon">✦</div><h2>No artwork found</h2><p>Try another search, or be the first to publish something.</p></div>';return}
  rows.forEach(art=>{
   const card=document.createElement('article');card.className='art-card gallery-art-card';
-  const img=document.createElement('img');img.src=art.image_data;img.alt=art.title+' by '+art.author_name;img.loading='lazy';
+  const img=document.createElement('img');if(art.thumbnail_data)img.src=art.thumbnail_data;img.alt=art.title+' by '+art.author_name;img.loading='lazy';img.dataset.artworkId=art.id;
   const info=document.createElement('div');info.className='gallery-art-info';
   const title=document.createElement('h3');title.textContent=art.title;
   const artistLine=document.createElement('p');artistLine.className='gallery-artist-line';
@@ -340,6 +346,19 @@ function renderGalleryCards(rows){
   info.append(title,artistLine,date,actions);card.append(img,info);grid.append(card)
  })
 }
+async function fillMissingGalleryThumbnails(rows,requestId){
+ const missing=rows.filter(art=>!art.thumbnail_data);if(!missing.length)return;
+ const {data:originals,error}=await supabaseClient.from('artworks').select('id,user_id,image_data').in('id',missing.map(art=>art.id));if(error)throw error;
+ await Promise.all((originals||[]).map(async original=>{
+  try{
+   const source=await loadCanvasImage(original.image_data),thumbnail=createGalleryThumbnailFromCanvas(source);
+   if(requestId!==galleryRequestId)return;
+   const row=galleryRows.find(art=>art.id===original.id);if(row)row.thumbnail_data=thumbnail;
+   const preview=$('galleryItems')?.querySelector('img[data-artwork-id="'+original.id+'"]');if(preview)preview.src=thumbnail;
+   if(authUser&&original.user_id===authUser.id){const {error:saveError}=await supabaseClient.from('artworks').update({thumbnail_data:thumbnail}).eq('id',original.id).eq('user_id',authUser.id);if(saveError)console.warn('Could not save the gallery thumbnail:',saveError.message)}
+  }catch(thumbnailError){console.warn('Could not prepare a gallery thumbnail for artwork '+original.id+':',thumbnailError)}
+ }))
+}
 function filterGallery(){
  const grid=$('galleryItems');if(!grid)return;
  renderGalleryCards(galleryRows);
@@ -348,7 +367,7 @@ function filterGallery(){
 async function showGallery(){
  $('modalRoot').innerHTML='<section class="gallery-screen" role="dialog" aria-modal="true" aria-label="Community gallery"><header class="gallery-header"><div class="gallery-brand"><div class="gallery-mark">C</div><div><strong>CanvasCraft</strong><span>COMMUNITY GALLERY</span></div></div><div class="gallery-header-center"><div class="gallery-eyebrow">DISCOVER & SHARE</div><h1>Community Gallery</h1></div><div class="gallery-header-actions"><button id="galleryRefresh" title="Refresh gallery">↻ Refresh</button><button id="closeGallery" class="gallery-exit">× <span>Back to studio</span></button></div></header><div class="gallery-toolbar"><div><b id="galleryCount" aria-live="polite">Loading artworks…</b><span> · Published by the CanvasCraft community</span></div><input id="gallerySearch" type="search" placeholder="Search artwork or artist…" aria-label="Search gallery"></div><main class="gallery-content"><div id="galleryItems" class="gallery-grid"><div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading artwork…</p></div></div><div class="gallery-load-more-wrap"><button id="galleryLoadMore" hidden>Load more artwork</button></div></main><footer class="gallery-footer"><span>CANVASCRAFT COMMUNITY</span><span>Public artwork · Shared with everyone</span></footer></section>';
  $('closeGallery').onclick=closeGallery;$('galleryRefresh').onclick=()=>loadGallery(true);$('galleryLoadMore').onclick=()=>loadGallery(false);$('gallerySearch').oninput=()=>{clearTimeout(gallerySearchTimer);gallerySearchTimer=setTimeout(()=>loadGallery(true),300)};window._canvasCraftGalleryKey=e=>{if(e.key==='Escape')closeGallery()};document.addEventListener('keydown',window._canvasCraftGalleryKey);
- await migrateLocalGallery();await loadGallery(true)
+ await loadGallery(true)
 }
 async function loadGallery(reset=true){
  const grid=$('galleryItems'),more=$('galleryLoadMore');if(!grid)return;
@@ -359,7 +378,7 @@ async function loadGallery(reset=true){
  galleryLoading=true;$('galleryCount').textContent=term?'Searching…':'Loading artworks…';
  try{
   const from=reset?0:galleryOffset;
-  let query=supabaseClient.from('artworks').select('id,user_id,title,author_name,author_avatar_url,image_data,created_at').order('created_at',{ascending:false}).range(from,from+galleryPageSize-1);
+  let query=supabaseClient.from('artworks').select('id,user_id,title,author_name,author_avatar_url,thumbnail_data,created_at').order('created_at',{ascending:false}).range(from,from+galleryPageSize-1);
   if(term)query=query.or('title.ilike.%'+term+'%,author_name.ilike.%'+term+'%');
   const {data,error}=await query;if(error)throw error;
   if(requestId!==galleryRequestId)return;
@@ -367,6 +386,7 @@ async function loadGallery(reset=true){
   galleryRows=reset?batch:galleryRows.concat(batch);
   galleryOffset=from+batch.length;
   filterGallery();
+  fillMissingGalleryThumbnails(batch,requestId).catch(thumbnailError=>console.warn('Gallery thumbnails could not be prepared:',thumbnailError));
   const hasMore=batch.length===galleryPageSize;
   if(more){more.hidden=!hasMore;more.disabled=false;more.textContent='Load more artwork'}
   $('galleryCount').textContent=galleryRows.length+(hasMore?'+':'')+' '+(term?'matching ':'')+'artwork'+(galleryRows.length===1?'':'s');
@@ -383,10 +403,10 @@ async function publish(){
  if(!authUser){alert('Please sign in to publish artwork to the public gallery.');account();return}
  if(!profileData?.avatar_url){await ensureProfileReady();if(!profileData?.avatar_url)return}
  const title=($('docName').value||'Untitled artwork').trim().slice(0,80)||'Untitled artwork',author=profileData.username||'CanvasCraft Artist';
- const merged=mergedCanvas(),image=selectedBackground()==='transparent'?merged.toDataURL('image/png'):merged.toDataURL('image/jpeg',.86),imageBytes=Math.floor((image.length-image.indexOf(',')-1)*.75);
+ const merged=mergedCanvas(),image=selectedBackground()==='transparent'?merged.toDataURL('image/png'):merged.toDataURL('image/jpeg',.86),thumbnail=createGalleryThumbnailFromCanvas(merged),imageBytes=Math.floor((image.length-image.indexOf(',')-1)*.75);
  if(imageBytes>4800000){alert('This artwork export is too large to publish. Please reduce the canvas dimensions or image complexity and try again.');return}
  const button=$('publishBtn');button.disabled=true;button.textContent='Publishing…';setStatus('Publishing to the public gallery…');
- try{const {error}=await supabaseClient.from('artworks').insert({user_id:authUser.id,title,author_name:author,author_avatar_url:profileData.avatar_url,image_data:image});if(error)throw error;setStatus('Published publicly in the community gallery');alert('Your artwork is now published publicly. Its download includes your profile picture and artist name as a watermark.')}
+ try{const {error}=await supabaseClient.from('artworks').insert({user_id:authUser.id,title,author_name:author,author_avatar_url:profileData.avatar_url,image_data:image,thumbnail_data:thumbnail});if(error)throw error;setStatus('Published publicly in the community gallery');alert('Your artwork is now published publicly. Its download includes your profile picture and artist name as a watermark.')}
  catch(e){console.error('CanvasCraft publish failed:',e);alert('Could not publish artwork: '+(e.message||'Please try again.'));setStatus('Publishing failed')}
  finally{button.disabled=false;button.textContent='Publish artwork'}
 }
