@@ -12,7 +12,7 @@ The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the reposit
 
 - 50 drawing tools, including brushes, shape tools, fill, text, blur, smudge, clone and pattern tools.
 - Searchable tool palette with keyboard shortcuts for common tools.
-- Layers with visibility, opacity, lock/unlock, duplicate, delete, reorder and rename.
+- Layers with visibility, opacity, per-layer blend modes, lock/unlock, duplicate, delete, reorder and rename.
 - Undo and redo for drawing and layer changes.
 - Foreground and secondary colours, hex input, swatches, opacity, hardness, smoothing, blend modes and shape fill/outline options.
 - White, transparent, light-grey and dark document backgrounds.
@@ -20,7 +20,7 @@ The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the reposit
 - Export a flattened PNG or download an editable `.canvascraft` project.
 - Open a saved `.canvascraft` project.
 - Public community gallery with search, compact 480-pixel previews, lazy loading of full artwork only when downloaded, author profile pictures, watermarked downloads and owner delete controls.
-- Professional illustration controls: pressure-sensitive stylus size and opacity, editable brush presets, horizontal/vertical/four-way/radial brush symmetry, 1/2/3-point perspective and composition guides, an isometric grid and a movable reference-image board that stays outside exports.
+- Professional illustration controls: pressure-sensitive stylus size and opacity (for compatible tablets), editable brush presets, horizontal/vertical/four-way/radial brush symmetry, 1/2/3-point perspective and composition guides, an isometric grid and a movable reference-image board that stays outside exports.
 - Responsive layout, including an options drawer on narrow screens.
 
 ## Accounts and community gallery
