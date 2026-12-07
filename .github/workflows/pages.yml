@@ -22,14 +22,15 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import os, re
+          import os
           from pathlib import Path
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
-          if not scripts:
+          start = html.rfind("<script>")
+          end = html.find("</script>", start)
+          if start < 0 or end < 0:
               raise SystemExit("No inline application script was found.")
           target = Path(os.environ["RUNNER_TEMP"]) / "canvascraft-inline.js"
-          target.write_text(scripts[-1], encoding="utf-8")
+          target.write_text(html[start + len("<script>"):end], encoding="utf-8")
           print("Extracted CanvasCraft inline JavaScript for syntax validation.")
           PY
           node --check "$RUNNER_TEMP/canvascraft-inline.js"
