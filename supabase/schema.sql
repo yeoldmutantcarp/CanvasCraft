@@ -45,7 +45,6 @@ drop policy if exists "Public can view published artworks" on public.artworks;
 drop policy if exists "Users with a profile picture can publish artworks" on public.artworks;
 drop policy if exists "Users can delete their own artworks" on public.artworks;
 drop policy if exists "Owners can add their profile picture to older artworks" on public.artworks;
-drop policy if exists "Owners can backfill their own artwork thumbnails" on public.artworks;
 
 create policy "Profiles are publicly readable"
   on public.profiles for select to public
@@ -85,11 +84,6 @@ create policy "Users can delete their own artworks"
 
 -- Existing posts can receive an avatar snapshot after a user sets up a picture.
 -- Column-level UPDATE is intentional: users cannot edit artwork contents or ownership.
-create policy "Owners can backfill their own artwork thumbnails"
-  on public.artworks for update to authenticated
-  using ((select auth.uid()) = user_id)
-  with check ((select auth.uid()) = user_id);
-
 create policy "Owners can add their profile picture to older artworks"
   on public.artworks for update to authenticated
   using ((select auth.uid()) = user_id)
