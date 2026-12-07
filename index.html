@@ -50,6 +50,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,.layer:focus-visib
  .gallery-header-actions button{font-size:11px}
  .gallery-grid{grid-template-columns:1fr}
 }
+
+.gallery-load-more-wrap{display:flex;justify-content:center;padding:20px 0 6px}
+.gallery-load-more-wrap button{padding:10px 20px;border-radius:9px;background:#514478;border-color:#8f7ad2;font-weight:700}
+.gallery-load-more-wrap button[hidden]{display:none!important}
+.gallery-load-more-wrap button:disabled{opacity:.65;cursor:wait}
 </style></head><body>
 <div class="app">
 <header class="top"><div class="logo">Canvas<span>Craft</span></div><span class="muted hide-mobile">STUDIO</span><span class="muted hide-mobile" id="toolCount">50 TOOLS</span><input class="doc" id="docName" value="Untitled artwork" aria-label="Artwork name"><span id="saveState" class="muted hide-mobile">Local draft</span><div class="grow"></div><button id="newBtn">＋ New</button><button id="openBtn">Open</button><button id="saveBtn" title="Download an editable .canvascraft project file">Save project</button><button id="exportBtn" class="active">Export PNG</button><button id="galleryBtn">Gallery</button><button id="accountBtn">Sign in</button></header>
@@ -64,7 +69,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,.layer:focus-visib
 <div class="section"><div class="heading">Quick actions</div><button id="clearLayer">Clear layer</button><button id="importBtn" title="Add a PNG, JPEG or WebP image on a new layer">Import image as layer</button><button id="publishBtn" class="active">Publish artwork</button><input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" class="hidden" aria-label="Choose an image to import as a new layer"><input type="file" id="projectInput" accept=".canvascraft,application/json" class="hidden" aria-label="Choose a CanvasCraft project to open"></div></aside></main>
 <footer class="status"><span id="coords">X: — Y: —</span><span id="dimensions">1600 × 1200 px</span><span id="statusText">Ready</span><div class="grow"></div><span id="layerStatus">Layer 1</span><span id="zoomStatus">100%</span></footer></div>
 <div id="modalRoot"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0"></script>
 <script>
 (()=>{'use strict';
 const supabaseClient=window.supabase.createClient('https://rccelxhhwqciwrusbpgq.supabase.co','sb_publishable_DLqWGuMIIJc5T3KmhDoFHQ_cEtuDvec');
@@ -284,7 +289,7 @@ function resizeCanvas(){
  $('dimensions').textContent=w+' × '+h+' px';resizeStage();saveHistory();setStatus('Canvas resized; existing artwork kept at the top left');
 }
 function modal(html){$('modalRoot').innerHTML='<div class="modal"><div class="dialog">'+html+'</div></div>';const m=$('modalRoot').querySelector('.modal');m.onclick=e=>{if(e.target===m)m.remove()}}
-let galleryRows=[];
+let galleryRows=[],galleryOffset=0,galleryPageSize=12,galleryRequestId=0,galleryLoading=false,gallerySearchTimer=null;
 function loadCanvasImage(src){return new Promise((resolve,reject)=>{const img=new Image();if(/^https?:/i.test(src))img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Could not load the artwork or profile picture for the download.'));img.src=src})}
 async function downloadWatermarkedArtwork(art,button){
  if(!art.author_avatar_url){alert('This artwork has no saved artist profile picture, so a full watermark cannot be created.');return}
@@ -329,30 +334,44 @@ function renderGalleryCards(rows){
   info.append(title,artistLine,date,actions);card.append(img,info);grid.append(card)
  })
 }
-function filterGallery(){const q=($('gallerySearch')?.value||'').trim().toLowerCase();const rows=q?galleryRows.filter(a=>(a.title+' '+a.author_name).toLowerCase().includes(q)):galleryRows;renderGalleryCards(rows);if($('galleryCount'))$('galleryCount').textContent=rows.length+' artwork'+(rows.length===1?'':'s')}
-async function migrateLocalGallery(){
- if(!authUser||!profileData?.avatar_url||localStorage.getItem('cc-gallery-migrated-v1')==='1')return;
- let legacy=[];try{legacy=JSON.parse(localStorage.getItem('cc-gallery')||'[]')}catch(_){legacy=[]}
- if(!Array.isArray(legacy)||!legacy.length){localStorage.setItem('cc-gallery-migrated-v1','1');return}
- const remaining=[];let moved=0,failed=false,author=profileData.username||'CanvasCraft Artist';
- for(let i=0;i<legacy.length;i++){
-  const art=legacy[i],image=art?.image;if(typeof image!=='string'||!image.startsWith('data:image/')){remaining.push(art);continue}
-  const bytes=Math.floor((image.length-image.indexOf(',')-1)*.75);if(bytes>4800000){remaining.push(art);continue}
-  const created=Number(art.created),row={user_id:authUser.id,title:String(art.title||'Untitled artwork').slice(0,80),author_name:author,author_avatar_url:profileData.avatar_url,image_data:image,created_at:Number.isFinite(created)&&created>0?new Date(created).toISOString():new Date().toISOString()};
-  const {error}=await supabaseClient.from('artworks').insert(row);if(error){remaining.push(art,...legacy.slice(i+1));failed=true;console.warn('CanvasCraft legacy gallery transfer stopped:',error.message);break}moved++
- }
- if(remaining.length)localStorage.setItem('cc-gallery',JSON.stringify(remaining));else localStorage.removeItem('cc-gallery');
- if(!failed)localStorage.setItem('cc-gallery-migrated-v1','1');if(moved)setStatus(moved+' older artwork'+(moved===1?'':'s')+' transferred to the public gallery')
+function filterGallery(){
+ const grid=$('galleryItems');if(!grid)return;
+ renderGalleryCards(galleryRows);
+ if($('galleryCount'))$('galleryCount').textContent=galleryRows.length+' artwork'+(galleryRows.length===1?'':'s');
 }
 async function showGallery(){
- $('modalRoot').innerHTML='<section class="gallery-screen" role="dialog" aria-modal="true" aria-label="Community gallery"><header class="gallery-header"><div class="gallery-brand"><div class="gallery-mark">C</div><div><strong>CanvasCraft</strong><span>COMMUNITY GALLERY</span></div></div><div class="gallery-header-center"><div class="gallery-eyebrow">DISCOVER & SHARE</div><h1>Community Gallery</h1></div><div class="gallery-header-actions"><button id="galleryRefresh" title="Refresh gallery">↻ Refresh</button><button id="closeGallery" class="gallery-exit">× <span>Back to studio</span></button></div></header><div class="gallery-toolbar"><div><b id="galleryCount">Loading artworks…</b><span> · Published by the CanvasCraft community</span></div><input id="gallerySearch" type="search" placeholder="Search artwork or artist…" aria-label="Search gallery"></div><main class="gallery-content"><div id="galleryItems" class="gallery-grid"><div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading the community gallery…</p></div></div></main><footer class="gallery-footer"><span>CANVASCRAFT COMMUNITY</span><span>Public artwork · Shared with everyone</span></footer></section>';
- $('closeGallery').onclick=closeGallery;$('galleryRefresh').onclick=loadGallery;$('gallerySearch').oninput=filterGallery;window._canvasCraftGalleryKey=e=>{if(e.key==='Escape')closeGallery()};document.addEventListener('keydown',window._canvasCraftGalleryKey);
- await migrateLocalGallery();await loadGallery()
+ $('modalRoot').innerHTML='<section class="gallery-screen" role="dialog" aria-modal="true" aria-label="Community gallery"><header class="gallery-header"><div class="gallery-brand"><div class="gallery-mark">C</div><div><strong>CanvasCraft</strong><span>COMMUNITY GALLERY</span></div></div><div class="gallery-header-center"><div class="gallery-eyebrow">DISCOVER & SHARE</div><h1>Community Gallery</h1></div><div class="gallery-header-actions"><button id="galleryRefresh" title="Refresh gallery">↻ Refresh</button><button id="closeGallery" class="gallery-exit">× <span>Back to studio</span></button></div></header><div class="gallery-toolbar"><div><b id="galleryCount" aria-live="polite">Loading artworks…</b><span> · Published by the CanvasCraft community</span></div><input id="gallerySearch" type="search" placeholder="Search artwork or artist…" aria-label="Search gallery"></div><main class="gallery-content"><div id="galleryItems" class="gallery-grid"><div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading artwork…</p></div></div><div class="gallery-load-more-wrap"><button id="galleryLoadMore" hidden>Load more artwork</button></div></main><footer class="gallery-footer"><span>CANVASCRAFT COMMUNITY</span><span>Public artwork · Shared with everyone</span></footer></section>';
+ $('closeGallery').onclick=closeGallery;$('galleryRefresh').onclick=()=>loadGallery(true);$('galleryLoadMore').onclick=()=>loadGallery(false);$('gallerySearch').oninput=()=>{clearTimeout(gallerySearchTimer);gallerySearchTimer=setTimeout(()=>loadGallery(true),300)};window._canvasCraftGalleryKey=e=>{if(e.key==='Escape')closeGallery()};document.addEventListener('keydown',window._canvasCraftGalleryKey);
+ await migrateLocalGallery();await loadGallery(true)
 }
-async function loadGallery(){
- const grid=$('galleryItems');if(!grid)return;grid.innerHTML='<div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading the community gallery…</p></div>';$('galleryCount').textContent='Loading artworks…';
- try{const {data,error}=await supabaseClient.from('artworks').select('id,user_id,title,author_name,author_avatar_url,image_data,created_at').order('created_at',{ascending:false}).limit(100);if(error)throw error;galleryRows=data||[];filterGallery();if(!galleryRows.length)$('galleryCount').textContent='0 artworks · Be the first to publish'}
- catch(e){grid.innerHTML='<div class="gallery-empty"><div class="gallery-empty-icon">!</div><h2>Gallery could not load</h2><p></p><button id="galleryTryAgain">Try again</button></div>';grid.querySelector('p').textContent=e.message||'Please check your connection and try again.';$('galleryTryAgain').onclick=loadGallery;$('galleryCount').textContent='Connection problem'}
+async function loadGallery(reset=true){
+ const grid=$('galleryItems'),more=$('galleryLoadMore');if(!grid)return;
+ if(!reset&&galleryLoading)return;
+ const requestId=++galleryRequestId,term=($('gallerySearch')?.value||'').trim().replace(/[^a-zA-Z0-9 _-]/g,' ').replace(/\s+/g,' ').trim().slice(0,60);
+ if(reset){galleryOffset=0;galleryRows=[];grid.innerHTML='<div class="gallery-loading"><div class="gallery-spinner"></div><p>Loading artwork…</p></div>'}
+ if(more){more.hidden=true;more.disabled=true;more.textContent='Loading…'}
+ galleryLoading=true;$('galleryCount').textContent=term?'Searching…':'Loading artworks…';
+ try{
+  const from=reset?0:galleryOffset;
+  let query=supabaseClient.from('artworks').select('id,user_id,title,author_name,author_avatar_url,image_data,created_at').order('created_at',{ascending:false}).range(from,from+galleryPageSize-1);
+  if(term)query=query.or('title.ilike.%'+term+'%,author_name.ilike.%'+term+'%');
+  const {data,error}=await query;if(error)throw error;
+  if(requestId!==galleryRequestId)return;
+  const batch=data||[];
+  galleryRows=reset?batch:galleryRows.concat(batch);
+  galleryOffset=from+batch.length;
+  filterGallery();
+  const hasMore=batch.length===galleryPageSize;
+  if(more){more.hidden=!hasMore;more.disabled=false;more.textContent='Load more artwork'}
+  $('galleryCount').textContent=galleryRows.length+(hasMore?'+':'')+' '+(term?'matching ':'')+'artwork'+(galleryRows.length===1?'':'s');
+  if(!galleryRows.length)$('galleryCount').textContent=term?'No matching artwork':'0 artworks · Be the first to publish';
+ }catch(e){
+  if(requestId!==galleryRequestId)return;
+  if(reset){grid.innerHTML='<div class="gallery-empty"><div class="gallery-empty-icon">!</div><h2>Gallery could not load</h2><p></p><button id="galleryTryAgain">Try again</button></div>';grid.querySelector('p').textContent=e.message||'Please check your connection and try again.';$('galleryTryAgain').onclick=()=>loadGallery(true);$('galleryCount').textContent='Connection problem'}
+  else if(more){more.hidden=false;more.disabled=false;more.textContent='Retry loading more';more.title=e.message||'Could not load the next page'}
+ }finally{
+  if(requestId===galleryRequestId){galleryLoading=false;if(more)more.disabled=false}
+ }
 }
 async function publish(){
  if(!authUser){alert('Please sign in to publish artwork to the public gallery.');account();return}
