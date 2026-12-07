@@ -10,8 +10,9 @@ The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the reposit
 
 ## Studio features
 
-- 50 drawing tools, including brushes, shape tools, fill, text, blur, smudge, clone and pattern tools.
-- Searchable tool palette with keyboard shortcuts for common tools.
+- 100 drawing tools: the original 50 plus 25 additional painterly and texture brushes and 25 additional geometry, curve and decorative shape tools.
+- Every tool has two individually named settings that change its strength/opacity and its size, scale, density or geometry, depending on the tool.
+- Searchable, scrollable tool palette with keyboard shortcuts for common tools.
 - Layers with visibility, opacity, per-layer blend modes, lock/unlock, duplicate, delete, reorder and rename.
 - Undo and redo for drawing and layer changes.
 - Foreground and secondary colours, hex input, swatches, opacity, hardness, smoothing, blend modes and shape fill/outline options.
