@@ -16,7 +16,8 @@ create table if not exists public.artworks (
   author_name text not null check (char_length(author_name) between 1 and 32),
   image_data text not null check (char_length(image_data) between 30 and 6500000),
   created_at timestamptz not null default now(),
-  author_avatar_url text
+  author_avatar_url text,
+  thumbnail_data text
 );
 
 create index if not exists artworks_created_at_idx
@@ -34,7 +35,7 @@ grant insert, update on table public.profiles to authenticated;
 
 grant select on table public.artworks to anon, authenticated;
 grant insert, delete on table public.artworks to authenticated;
-grant update (author_avatar_url) on table public.artworks to authenticated;
+grant update (author_avatar_url, thumbnail_data) on table public.artworks to authenticated;
 
 -- Remove policy definitions before recreating them so this file can be rerun.
 drop policy if exists "Profiles are publicly readable" on public.profiles;
@@ -44,6 +45,7 @@ drop policy if exists "Public can view published artworks" on public.artworks;
 drop policy if exists "Users with a profile picture can publish artworks" on public.artworks;
 drop policy if exists "Users can delete their own artworks" on public.artworks;
 drop policy if exists "Owners can add their profile picture to older artworks" on public.artworks;
+drop policy if exists "Owners can backfill their own artwork thumbnails" on public.artworks;
 
 create policy "Profiles are publicly readable"
   on public.profiles for select to public
@@ -83,6 +85,11 @@ create policy "Users can delete their own artworks"
 
 -- Existing posts can receive an avatar snapshot after a user sets up a picture.
 -- Column-level UPDATE is intentional: users cannot edit artwork contents or ownership.
+create policy "Owners can backfill their own artwork thumbnails"
+  on public.artworks for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
 create policy "Owners can add their profile picture to older artworks"
   on public.artworks for update to authenticated
   using ((select auth.uid()) = user_id)
