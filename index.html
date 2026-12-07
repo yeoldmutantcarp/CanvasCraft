@@ -102,7 +102,7 @@ function renderLayers(){
  $('layerOpacity').value=Math.round(current().opacity*100);$('layerStatus').textContent=current().name;
 }
 function snapshot(){return layers.map(l=>({name:l.name,visible:l.visible,opacity:l.opacity,locked:l.locked,data:l.canvas.toDataURL()}))}
-function saveHistory(){history.push(snapshot());if(history.length>historyLimit)history.shift();redo=[];updateHistory()}
+function saveHistory(){if(restoring)return;history.push(snapshot());if(history.length>historyLimit)history.shift();redo=[];updateHistory()}
 async function restore(s){
  if(!Array.isArray(s)||!s.length)throw new Error('The project contains no layers.');
  const decoded=await Promise.all(s.map((item,index)=>new Promise((resolve,reject)=>{
@@ -153,8 +153,8 @@ function setTool(t){
 function settings(ctx){ctx.globalAlpha=+$('opacity').value/100;ctx.globalCompositeOperation=tool==='eraser'?'destination-out':$('blend').value;ctx.lineWidth=+$('size').value;ctx.lineCap=$('brushShape').value==='round'?'round':'square';ctx.lineJoin='round';ctx.strokeStyle=$('color').value;ctx.fillStyle=$('color').value}
 function drawDot(ctx,p){const s=+$('size').value;ctx.save();settings(ctx);ctx.beginPath();if($('brushShape').value==='square')ctx.fillRect(p.x-s/2,p.y-s/2,s,s);else ctx.arc(p.x,p.y,s/2,0,Math.PI*2),ctx.fill();ctx.restore()}
 function stroke(ctx,a,b){ctx.save();settings(ctx);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.restore()}
-function pointerDown(e){if(e.button!==0&&e.pointerType==='mouse')return;if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,ox:panOffset.x,oy:panOffset.y};wrap.setPointerCapture(e.pointerId);return}const p=coords(e);$('coords').textContent='X: '+Math.round(p.x)+' Y: '+Math.round(p.y);if(tool==='eyedropper'){const merged=mergedCanvas();const px=merged.getContext('2d').getImageData(Math.max(0,Math.min(base.width-1,p.x)),Math.max(0,Math.min(base.height-1,p.y)),1,1).data;$('color').value='#'+[...px].slice(0,3).map(v=>v.toString(16).padStart(2,'0')).join('');$('hex').value=$('color').value;return}if(tool==='fill'){floodFill(p);return}if(tool==='text'){if(current().locked){setStatus('This layer is locked');return}const t=prompt('Text to place:');if(t){const c=current().ctx;c.save();c.fillStyle=$('color').value;c.globalAlpha=+$('opacity').value/100;c.font=Math.max(12,+$('size').value*2)+'px sans-serif';c.fillText(t,p.x,p.y);c.restore();saveHistory()}return}if(tool==='clone'&&(e.altKey||!cloneSource)){cloneSource=p;setStatus('Clone source set — drag to paint, Alt-click to reset');return}if(current().locked){setStatus('This layer is locked');return}drawing=true;start=p;last=p;current().canvas.setPointerCapture(e.pointerId);if(shapeTools.has(tool))preview=current().ctx.getImageData(0,0,base.width,base.height);if(paintTools.has(tool))paintSegment(p,p)}
-function pointerMove(e){if(tool==='pan'&&panStart){panOffset.x=panStart.ox+(e.clientX-panStart.x);panOffset.y=panStart.oy+(e.clientY-panStart.y);wrap.style.translate=panOffset.x+'px '+panOffset.y+'px';return}const p=coords(e);$('coords').textContent='X: '+Math.round(p.x)+' Y: '+Math.round(p.y);if(!drawing)return;if(paintTools.has(tool)){const smoothing=+$('smoothing').value/100,filtered={x:last.x+(p.x-last.x)*(1-smoothing*.35),y:last.y+(p.y-last.y)*(1-smoothing*.35)};paintSegment(last,filtered);last=filtered}else previewShape(p)}
+function pointerDown(e){if(restoring)return;if(e.button!==0&&e.pointerType==='mouse')return;if(tool==='pan'){panStart={x:e.clientX,y:e.clientY,ox:panOffset.x,oy:panOffset.y};wrap.setPointerCapture(e.pointerId);return}const p=coords(e);$('coords').textContent='X: '+Math.round(p.x)+' Y: '+Math.round(p.y);if(tool==='eyedropper'){const merged=mergedCanvas();const px=merged.getContext('2d').getImageData(Math.max(0,Math.min(base.width-1,p.x)),Math.max(0,Math.min(base.height-1,p.y)),1,1).data;$('color').value='#'+[...px].slice(0,3).map(v=>v.toString(16).padStart(2,'0')).join('');$('hex').value=$('color').value;return}if(tool==='fill'){floodFill(p);return}if(tool==='text'){if(current().locked){setStatus('This layer is locked');return}const t=prompt('Text to place:');if(t){const c=current().ctx;c.save();c.fillStyle=$('color').value;c.globalAlpha=+$('opacity').value/100;c.font=Math.max(12,+$('size').value*2)+'px sans-serif';c.fillText(t,p.x,p.y);c.restore();saveHistory()}return}if(tool==='clone'&&(e.altKey||!cloneSource)){cloneSource=p;setStatus('Clone source set — drag to paint, Alt-click to reset');return}if(current().locked){setStatus('This layer is locked');return}drawing=true;start=p;last=p;current().canvas.setPointerCapture(e.pointerId);if(shapeTools.has(tool))preview=current().ctx.getImageData(0,0,base.width,base.height);if(paintTools.has(tool))paintSegment(p,p)}
+function pointerMove(e){if(restoring)return;if(tool==='pan'&&panStart){panOffset.x=panStart.ox+(e.clientX-panStart.x);panOffset.y=panStart.oy+(e.clientY-panStart.y);wrap.style.translate=panOffset.x+'px '+panOffset.y+'px';return}const p=coords(e);$('coords').textContent='X: '+Math.round(p.x)+' Y: '+Math.round(p.y);if(!drawing)return;if(paintTools.has(tool)){const smoothing=+$('smoothing').value/100,filtered={x:last.x+(p.x-last.x)*(1-smoothing*.35),y:last.y+(p.y-last.y)*(1-smoothing*.35)};paintSegment(last,filtered);last=filtered}else previewShape(p)}
 function previewShape(p){
  const ctx=current().ctx;if(!preview)return;ctx.putImageData(preview,0,0);ctx.save();settings(ctx);
  const x=Math.min(start.x,p.x),y=Math.min(start.y,p.y),w=Math.abs(p.x-start.x),h=Math.abs(p.y-start.y),cx=(start.x+p.x)/2,cy=(start.y+p.y)/2,rx=w/2,ry=h/2;
@@ -179,7 +179,7 @@ function previewShape(p){
  else if(tool==='gradient'){const g=ctx.createLinearGradient(start.x,start.y,p.x,p.y);g.addColorStop(0,$('color').value);g.addColorStop(1,$('bgColor').value);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle=g;ctx.fillRect(0,0,base.width,base.height)}
  ctx.restore()
 }
-function pointerUp(e){if(tool==='pan'&&panStart){panStart=null;return}if(!drawing)return;const p=coords(e);if(shapeTools.has(tool))previewShape(p);else if(paintTools.has(tool))paintSegment(last||p,p);drawing=false;preview=null;saveHistory()}
+function pointerUp(e){if(restoring){drawing=false;return}if(tool==='pan'&&panStart){panStart=null;return}if(!drawing)return;const p=coords(e);if(shapeTools.has(tool))previewShape(p);else if(paintTools.has(tool))paintSegment(last||p,p);drawing=false;preview=null;saveHistory()}
 function paintSegment(a,b){
  const ctx=current().ctx,size=+$('size').value,opacity=+$('opacity').value/100;
  if(tool==='mirrorBrush'||tool==='verticalMirrorBrush'){const t=tool;tool='brush';paintSegment(a,b);const aa=t==='mirrorBrush'?{x:base.width-a.x,y:a.y}:{x:a.x,y:base.height-a.y},bb=t==='mirrorBrush'?{x:base.width-b.x,y:b.y}:{x:b.x,y:base.height-b.y};paintSegment(aa,bb);tool=t;return}
@@ -229,6 +229,7 @@ function saveProject(){
 }
 function openProject(file){
  if(!file)return;
+ if(restoring){alert('A project is still loading. Please wait for it to finish.');return}
  if(file.size>100*1024*1024){alert('That project file is larger than 100 MB.');return}
  const r=new FileReader();
  r.onerror=()=>alert('Could not read the selected project file.');
@@ -238,12 +239,13 @@ function openProject(file){
    p=JSON.parse(r.result);
    if(p.format!=='canvascraft'||!Number.isInteger(p.width)||!Number.isInteger(p.height)||p.width<64||p.width>6000||p.height<64||p.height>6000||!Array.isArray(p.layers)||!p.layers.length||p.layers.length>100)throw new Error('This is not a valid CanvasCraft project.');
    const previous={width:base.width,height:base.height,layers:snapshot(),background:selectedBackground()};
-   base.width=p.width;base.height=p.height;
+   restoring=true;updateHistory();base.width=p.width;base.height=p.height;
    try{await restore(p.layers)}
    catch(error){base.width=previous.width;base.height=previous.height;await restore(previous.layers);throw error}
    $('canvasW').value=p.width;$('canvasH').value=p.height;$('docName').value=String(p.name||'Untitled artwork').slice(0,80);
    setPaperBackground(p.background||'white');history=[snapshot()];redo=[];updateHistory();$('dimensions').textContent=p.width+' × '+p.height+' px';resizeStage();setStatus('Project opened successfully');
   }catch(e){alert('Could not open project: '+(e.message||'Invalid project file.'))}
+  finally{restoring=false;updateHistory()}
  };
  r.readAsText(file);
 }
