@@ -1,36 +1,49 @@
 # CanvasCraft
 
-A browser-based digital art studio inspired by desktop painting applications.
+CanvasCraft is a browser-based drawing studio published with GitHub Pages. It supports a layered drawing workflow, local editable projects, image import, PNG export and a public community gallery.
 
-## Current build
-
-- Layered canvas with brush, pencil, eraser, fill, eyedropper, line, rectangle, ellipse and text tools
-- Layer visibility, opacity, duplicate, delete, reorder and rename
-- Undo/redo, colour controls, blend modes, import image, PNG export
-- Local editable project files (.canvascraft)
-- Responsive studio UI
-- Local-only gallery preview
-
-## GitHub Pages
-
-The workflow in `.github/workflows/pages.yml` deploys the repository root on pushes to `main`.
-
-In GitHub, open **Settings → Pages**, select **GitHub Actions** as the build and deployment source. The site URL will be:
+## Open the app
 
 https://yeoldmutantcarp.github.io/CanvasCraft/
 
-## Community backend (not yet connected)
+The app is a static HTML/CSS/JavaScript site. GitHub Actions deploys the repository root from the `main` branch using `.github/workflows/pages.yml`.
 
-Real accounts and cross-user publishing require a separate Supabase project. Do not reuse another app's project without explicit permission.
+## Studio features
 
-1. Create a dedicated Supabase project for CanvasCraft.
-2. Run `supabase/schema.sql` in its SQL editor.
-3. Copy the project URL and publishable/anon client key into a future public config module.
-4. Configure the Auth redirect URL for the GitHub Pages URL.
-5. Enable email sign-up and verify the allowed redirect URLs.
+- 50 drawing tools, including brushes, shape tools, fill, text, blur, smudge, clone and pattern tools.
+- Searchable tool palette with keyboard shortcuts for common tools.
+- Layers with visibility, opacity, lock/unlock, duplicate, delete, reorder and rename.
+- Undo and redo for drawing and layer changes.
+- Foreground and secondary colours, hex input, swatches, opacity, hardness, smoothing, blend modes and shape fill/outline options.
+- White, transparent, light-grey and dark document backgrounds.
+- Import PNG, JPEG/JPG and WebP images as a new layer.
+- Export a flattened PNG or download an editable `.canvascraft` project.
+- Open a saved `.canvascraft` project.
+- Public community gallery with search, author profile pictures, watermarked downloads and owner delete controls.
+- Responsive layout, including an options drawer on narrow screens.
 
-Never put a Supabase service-role key in browser code. The schema enables row-level security and restricts writes to authenticated owners.
+## Accounts and community gallery
 
-## Scope note
+The deployed app uses Supabase Auth and the CanvasCraft Supabase project. Users sign up with an email, password, username and required profile picture. Email confirmation may be required before the first sign-in. Published artwork is visible in the public gallery as soon as the publish request succeeds. Every gallery download adds the artist's saved profile picture and username as a watermark; the original published artwork is not modified by the download process.
 
-This repository is an initial working browser editor, not a complete Krita/GIMP replacement. Advanced pressure curves, masks, selections, transform handles, filters, PSD/ORA support, cloud autosave, and the real multi-user community backend remain future work. No 10,000-line target is met by padding source with meaningless lines; features should earn their code.
+The browser contains only the Supabase project URL and a publishable key. **Never put a Supabase service-role key or secret key in this repository.**
+
+## Recreate the backend in a new Supabase project
+
+The live website is already connected. These steps are only for setting up a separate replacement/test project:
+
+1. Create a new Supabase project.
+2. Run `supabase/schema.sql` in that project's SQL Editor. It creates the two tables, profile-creation trigger, row-level policies, restricted table grants and the public `profile-pictures` Storage bucket.
+3. In `index.html`, replace the Supabase URL and publishable key passed to `createClient` with the new project's URL and publishable key.
+4. In Supabase Auth, enable email sign-up and set the site's GitHub Pages URL as an allowed redirect URL.
+5. Confirm the profile-pictures bucket and policies were created, then test signup, email confirmation, profile-picture upload, publish, gallery read and owner delete.
+
+The SQL is a clean bootstrap for a new project. `CREATE TABLE IF NOT EXISTS` does not convert a different pre-existing schema; use a proper migration when adapting an existing database.
+
+## Known limitations
+
+CanvasCraft is a lightweight browser drawing studio, not a complete Krita or GIMP replacement. It does not currently provide PSD/ORA compatibility, vector editing, masks, selection/transform handles, pressure-curve configuration, cloud project autosave or collaborative live editing. Some specialist brushes are procedural approximations and may not behave like their counterparts in desktop painting applications.
+
+## Development checks
+
+The inline JavaScript can be syntax-checked with a JavaScript runtime. The GitHub Actions workflow publishes the static site; a successful workflow confirms deployment, but it does not replace real browser testing of every drawing tool and account flow.
