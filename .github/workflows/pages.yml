@@ -18,6 +18,21 @@ jobs:
       - uses: actions/configure-pages@v5
         with:
           enablement: true
+      - name: Check inline JavaScript syntax
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No inline application script was found.")
+          target = Path(os.environ["RUNNER_TEMP"]) / "canvascraft-inline.js"
+          target.write_text(scripts[-1], encoding="utf-8")
+          print("Extracted CanvasCraft inline JavaScript for syntax validation.")
+          PY
+          node --check "$RUNNER_TEMP/canvascraft-inline.js"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
